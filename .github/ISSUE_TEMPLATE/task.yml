@@ -1,8 +1,12 @@
-name: Chore
+name: Task
 description: Work without a user-facing change, such as setup, tooling or docs
-title: "[Chore]: "
-labels: ["chore"]
+title: "TASK-"
+labels: ["task"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Title format: `TASK-WORD-WORD: short description`, for example `TASK-LINTING: Add linting and type checking`
   - type: textarea
     id: goal
     attributes:
@@ -21,4 +25,4 @@ body:
     id: out-of-scope
     attributes:
       label: Out of scope
-      description: What this chore deliberately does not cover.
+      description: What this task deliberately does not cover.
