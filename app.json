@@ -8,7 +8,9 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "icon": "./MusicBox.icon"
+      "icon": "./MusicBox.icon",
+      "bundleIdentifier": "com.pierredzacy.MusicBox",
+      "appleTeamId": "HJ9G79PUMC"
     },
     "android": {
       "adaptiveIcon": {
@@ -17,10 +19,26 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "react-native-audio-api",
+        {
+          "iosMicrophonePermission": "MusicBox uses the microphone to detect the note you play.",
+          "iosBackgroundMode": false,
+          "androidPermissions": [
+            "android.permission.RECORD_AUDIO"
+          ],
+          "androidForegroundService": false
+        }
+      ]
+    ]
   }
 }
