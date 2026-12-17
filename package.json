@@ -24,7 +24,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test": "node --test src/*.test.mjs"
   },
   "private": true,
   "lint-staged": {
