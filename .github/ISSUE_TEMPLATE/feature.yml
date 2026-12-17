@@ -1,0 +1,35 @@
+name: Feature
+description: Something new for the user, written as a user story
+title: "[User Story]: "
+labels: ["User Story"]
+body:
+  - type: textarea
+    id: story
+    attributes:
+      label: Goal
+      description: Replace the brackets.
+      value: |
+        As a [role or persona],
+        I want [action or feature],
+        so that [benefit or value].
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance-user
+    attributes:
+      label: Acceptance criteria (non-technical)
+      description: What the user can see or do when this is done.
+      placeholder: "- [ ] ..."
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance-tech
+    attributes:
+      label: Acceptance criteria (technical)
+      description: What must be true in the code or setup, for example tests, performance, platforms.
+      placeholder: "- [ ] ..."
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What this story deliberately does not cover.

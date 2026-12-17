@@ -1,5 +1,7 @@
-name: Task
-description: A piece of work to do
+name: Chore
+description: Work without a user-facing change, such as setup, tooling or docs
+title: "[Chore]: "
+labels: ["chore"]
 body:
   - type: textarea
     id: goal
@@ -12,7 +14,6 @@ body:
     id: steps
     attributes:
       label: Steps
-      description: A checklist of what needs to happen.
       placeholder: "- [ ] First step"
     validations:
       required: true
@@ -20,9 +21,4 @@ body:
     id: out-of-scope
     attributes:
       label: Out of scope
-      description: What this issue deliberately does not cover.
-  - type: textarea
-    id: notes
-    attributes:
-      label: Notes
-      description: Links, decisions, anything else worth recording.
+      description: What this chore deliberately does not cover.
