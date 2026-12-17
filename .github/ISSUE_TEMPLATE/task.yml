@@ -1,12 +1,11 @@
 name: Task
 description: Work without a user-facing change, such as setup, tooling or docs
-title: "TASK-"
 labels: ["task"]
 body:
   - type: markdown
     attributes:
       value: |
-        Title format: `TASK-WORD-WORD: short description`, for example `TASK-LINTING: Add linting and type checking`
+        Title format: `WORD-TASK: short description`, for example `LINTING-TASK: Add linting and type checking`
   - type: textarea
     id: goal
     attributes:

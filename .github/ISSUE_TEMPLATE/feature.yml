@@ -1,12 +1,11 @@
 name: Feature
 description: Something new for the user, written as a user story
-title: "FEATURE-"
 labels: ["User Story"]
 body:
   - type: markdown
     attributes:
       value: |
-        Title format: `FEATURE-WORD-WORD: short description`, for example `FEATURE-NEEDLE-SMOOTHING: Show a smoother tuner needle`
+        Title format: `WORD-FEATURE: short description`, for example `NEEDLE-FEATURE: Show how far off the note is`
   - type: textarea
     id: story
     attributes:

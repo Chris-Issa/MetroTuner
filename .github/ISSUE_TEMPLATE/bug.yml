@@ -1,12 +1,11 @@
 name: Bug
 description: Something does not work as expected
-title: "BUG-"
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Title format: `BUG-WORD-WORD: short description`, for example `BUG-NEEDLE-SENSITIVITY: Reduce tuner needle movement sensitivity for smoother readings`
+        Title format: `WORD-BUG: short description`, for example `SENSITIVITY-BUG: Reduce tuner needle movement sensitivity`
   - type: textarea
     id: what
     attributes:
