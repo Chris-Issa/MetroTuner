@@ -1,77 +1,51 @@
+import { useKeepAwake } from 'expo-keep-awake';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { AudioManager, AudioRecorder } from 'react-native-audio-api';
-import { detectPitch, noteName, REFERENCE_HZ } from './src/pitch';
-
-const SAMPLE_RATE = 48000;
-const WINDOW = 4096; // long enough to hear low strings
-const CHUNK = WINDOW / 2;
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Needle, NEEDLE_WIDTH } from './src/components/Needle';
+import { Trace } from './src/components/Trace';
+import { REFERENCE_HZ } from './src/pitch';
+import { STATUS_COLORS } from './src/theme';
+import { TRACE_POINTS, useTuner } from './src/useTuner';
 
 export default function App() {
-  const [hz, setHz] = useState<number | null>(null);
-  const [status, setStatus] = useState('Starting…');
+  useKeepAwake();
+  const { tuner, trace, cents, message } = useTuner();
 
-  useEffect(() => {
-    let cancelled = false;
-    let recorder: AudioRecorder | null = null;
-    const samples = new Float32Array(WINDOW);
-
-    async function start() {
-      const permission = await AudioManager.requestRecordingPermissions();
-      if (cancelled) return;
-      if (permission !== 'Granted') {
-        setStatus('Allow microphone access in Settings');
-        return;
-      }
-
-      // "measurement" turns off iOS voice processing, which would distort the pitch.
-      AudioManager.setSystemOptions({ ios: { category: 'playAndRecord', mode: 'measurement' } });
-      await AudioManager.setAudioSessionActivity(true);
-      if (cancelled) return;
-
-      recorder = new AudioRecorder();
-      const ready = recorder.onAudioReady(
-        { sampleRate: SAMPLE_RATE, bufferLength: CHUNK, channelCount: 1 },
-        ({ buffer }) => {
-          // Slide the newest audio into the end of the window.
-          const chunk = buffer.getChannelData(0).subarray(-WINDOW);
-          samples.copyWithin(0, chunk.length);
-          samples.set(chunk, WINDOW - chunk.length);
-          setHz(detectPitch(samples, buffer.sampleRate));
-        },
-      );
-      if (ready.status === 'error') throw new Error(ready.message);
-
-      const started = await recorder.start();
-      if (started.status === 'error') throw new Error(started.message);
-      setStatus('Listening');
-    }
-
-    start().catch((error: Error) => setStatus(error.message));
-
-    return () => {
-      cancelled = true;
-      recorder?.clearOnAudioReady();
-      recorder?.stop();
-    };
-  }, []);
+  const color = STATUS_COLORS[tuner.status];
+  const heard = tuner.note !== null && tuner.cents !== null && tuner.targetHz !== null;
+  const hz = heard ? tuner.targetHz! * Math.pow(2, tuner.cents! / 1200) : null;
+  const rounded = heard ? Math.round(tuner.cents!) : null;
+  const direction = tuner.direction === 'flat' ? '♭' : tuner.direction === 'sharp' ? '♯' : '';
 
   return (
-    <View style={styles.screen}>
-      <Text style={styles.note}>{hz === null ? '–' : noteName(hz)}</Text>
+    <SafeAreaView style={styles.screen}>
+      <Text style={[styles.note, { color }]}>{tuner.note ?? '–'}</Text>
       <Text style={styles.hz}>{hz === null ? '–' : `${hz.toFixed(1)} Hz`}</Text>
       <Text style={styles.reference}>A4 = {REFERENCE_HZ} Hz</Text>
-      <Text style={styles.status}>{status}</Text>
+
+      <Needle cents={cents} color={color} active={tuner.note !== null} />
+      <View style={styles.centsRow}>
+        <Text style={[styles.direction, { color }]}>{direction}</Text>
+        <Text style={[styles.cents, { color }]}>
+          {rounded === null ? '–' : `${rounded > 0 ? '+' : ''}${rounded} cents`}
+        </Text>
+      </View>
+
+      <Trace history={trace} width={NEEDLE_WIDTH} height={180} maxPoints={TRACE_POINTS} />
+      <Text style={styles.message}>{message}</Text>
       <StatusBar style="dark" />
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  note: { fontSize: 120, fontWeight: '700', color: '#111' },
-  hz: { fontSize: 28, color: '#333', fontVariant: ['tabular-nums'] },
-  reference: { fontSize: 16, color: '#777' },
-  status: { fontSize: 14, color: '#999', marginTop: 16 },
+  screen: { flex: 1, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'space-evenly' },
+  note: { fontSize: 88, fontWeight: '700' },
+  hz: { fontSize: 24, color: '#333', fontVariant: ['tabular-nums'] },
+  reference: { fontSize: 14, color: '#777' },
+  centsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  direction: { fontSize: 32, fontWeight: '700' },
+  cents: { fontSize: 24, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  message: { fontSize: 13, color: '#999' },
 });
