@@ -3,7 +3,8 @@
 const MIN_HZ = 50;
 const MAX_HZ = 1500;
 const THRESHOLD = 0.15;
-const SILENCE_RMS = 0.01;
+// -60 dB. A phone microphone hears a fading note well below -40 dB; noise is rejected by the clarity check, not by this gate.
+const SILENCE_RMS = 0.001;
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 
 export type Analysis = {
