@@ -5,6 +5,8 @@ const MAX_HZ = 1500;
 const THRESHOLD = 0.15;
 // -60 dB. A phone microphone hears a fading note well below -40 dB; noise is rejected by the clarity check, not by this gate.
 const SILENCE_RMS = 0.001;
+/** The frequency of A4 that the notes are measured against. */
+export const REFERENCE_HZ = 440;
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 
 export type Analysis = {
@@ -71,7 +73,7 @@ export function detectPitch(samples: Float32Array, sampleRate: number): number |
 }
 
 /** Name of the nearest note, without the octave: "A", "C♯", ... */
-export function noteName(hz: number, a4 = 440): string {
+export function noteName(hz: number, a4 = REFERENCE_HZ): string {
   const midi = Math.round(69 + 12 * Math.log2(hz / a4));
   return NOTE_NAMES[((midi % 12) + 12) % 12];
 }
