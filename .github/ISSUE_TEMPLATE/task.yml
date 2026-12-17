@@ -1,0 +1,27 @@
+name: Task
+description: Work without a user-facing change, such as setup, tooling or docs
+labels: ["task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Title format: `VERB-WORD-TASK: short description`, for example `ADD-LINTING-TASK: Add linting and type checking`
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should be true when this is done, and why?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      placeholder: "- [ ] First step"
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What this task deliberately does not cover.
