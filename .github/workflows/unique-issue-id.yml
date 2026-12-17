@@ -1,0 +1,39 @@
+name: Issue identifier must be unique
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const idOf = (title) => (title.match(/^([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*):/) || [])[1]?.toUpperCase();
+            const issue = context.payload.issue;
+            const id = idOf(issue.title);
+            const { owner, repo } = context.repo;
+            const label = 'duplicate-id';
+            const marked = issue.labels.some((l) => l.name === label);
+
+            const all = await github.paginate(github.rest.issues.listForRepo, {
+              owner, repo, state: 'all', per_page: 100,
+            });
+            const clash = id && all.find(
+              (i) => !i.pull_request && i.number !== issue.number && idOf(i.title) === id,
+            );
+
+            if (clash && !marked) {
+              await github.rest.issues.addLabels({ owner, repo, issue_number: issue.number, labels: [label] });
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: issue.number,
+                body: `The identifier \`${id}\` is already used by #${clash.number}. Rename this issue so its identifier is unique.`,
+              });
+            } else if (!clash && marked) {
+              await github.rest.issues.removeLabel({ owner, repo, issue_number: issue.number, name: label });
+            }
