@@ -9,7 +9,8 @@
     "ios": {
       "supportsTablet": true,
       "icon": "./MusicBox.icon",
-      "bundleIdentifier": "com.pierredzacy.MusicBox"
+      "bundleIdentifier": "com.pierredzacy.MusicBox",
+      "appleTeamId": "HJ9G79PUMC"
     },
     "android": {
       "adaptiveIcon": {

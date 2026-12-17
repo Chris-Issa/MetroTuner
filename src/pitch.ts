@@ -6,13 +6,25 @@ const THRESHOLD = 0.15;
 const SILENCE_RMS = 0.01;
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 
-/** Returns the fundamental frequency in Hz, or null for silence and noise. */
-export function detectPitch(samples: Float32Array, sampleRate: number): number | null {
+export type Analysis = {
+  /** Fundamental frequency in Hz, or null when no note was found. */
+  hz: number | null;
+  /** Root mean square level of the samples, 0 to 1. */
+  level: number;
+  /** How clearly periodic the sound is, 0 to 1. A clean note is close to 1. */
+  clarity: number;
+  /** Why there is no note: too quiet, or no clear pitch. */
+  reason: 'ok' | 'quiet' | 'unclear';
+};
+
+/** Looks for a pitch and reports what it measured, so a missing note can be explained. */
+export function analyze(samples: Float32Array, sampleRate: number): Analysis {
   const half = Math.floor(samples.length / 2);
 
   let energy = 0;
   for (let i = 0; i < samples.length; i++) energy += samples[i] * samples[i];
-  if (Math.sqrt(energy / samples.length) < SILENCE_RMS) return null;
+  const level = Math.sqrt(energy / samples.length);
+  if (level < SILENCE_RMS) return { hz: null, level, clarity: 0, reason: 'quiet' };
 
   const minLag = Math.max(2, Math.floor(sampleRate / MAX_HZ));
   const maxLag = Math.min(half - 1, Math.ceil(sampleRate / MIN_HZ));
@@ -21,6 +33,7 @@ export function detectPitch(samples: Float32Array, sampleRate: number): number |
   const diff = new Float32Array(maxLag + 1);
   diff[0] = 1;
   let sum = 0;
+  let best = 1;
   for (let lag = 1; lag <= maxLag; lag++) {
     let d = 0;
     for (let i = 0; i < half; i++) {
@@ -29,12 +42,14 @@ export function detectPitch(samples: Float32Array, sampleRate: number): number |
     }
     sum += d;
     diff[lag] = sum > 0 ? (d * lag) / sum : 1;
+    if (lag >= minLag && diff[lag] < best) best = diff[lag];
   }
+  const clarity = Math.max(0, 1 - best);
 
   // The first dip below the threshold avoids picking an octave too low.
   let lag = minLag;
   while (lag <= maxLag && diff[lag] >= THRESHOLD) lag++;
-  if (lag > maxLag) return null;
+  if (lag > maxLag) return { hz: null, level, clarity, reason: 'unclear' };
   while (lag < maxLag && diff[lag + 1] < diff[lag]) lag++;
 
   // Fit a parabola around the dip for sub-sample precision.
@@ -46,7 +61,12 @@ export function detectPitch(samples: Float32Array, sampleRate: number): number |
     const curve = a - 2 * b + c;
     if (curve > 0) period += (a - c) / (2 * curve);
   }
-  return sampleRate / period;
+  return { hz: sampleRate / period, level, clarity, reason: 'ok' };
+}
+
+/** Returns the fundamental frequency in Hz, or null for silence and noise. */
+export function detectPitch(samples: Float32Array, sampleRate: number): number | null {
+  return analyze(samples, sampleRate).hz;
 }
 
 /** Name of the nearest note, without the octave: "A", "C♯", ... */

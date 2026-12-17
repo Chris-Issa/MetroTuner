@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { detectPitch, noteName } from './pitch.ts';
+import { analyze, detectPitch, noteName } from './pitch.ts';
 
 const RATE = 48000;
 const tone = (hz, harmonics = [1]) =>
@@ -43,4 +43,20 @@ test('a played note is named correctly', () => {
     assert.ok(got, `${hz} Hz not detected`);
     assert.equal(noteName(got), name);
   }
+});
+
+test('analyze explains why there is no note', () => {
+  const quiet = analyze(new Float32Array(4096), RATE);
+  assert.equal(quiet.reason, 'quiet');
+  assert.equal(quiet.hz, null);
+
+  let seed = 1;
+  const noise = Float32Array.from({ length: 4096 }, () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5);
+  const unclear = analyze(noise, RATE);
+  assert.equal(unclear.reason, 'unclear');
+  assert.ok(unclear.level > 0.01 && unclear.clarity < 0.85, `${unclear.level} ${unclear.clarity}`);
+
+  const good = analyze(tone(220), RATE);
+  assert.equal(good.reason, 'ok');
+  assert.ok(good.clarity > 0.95 && good.level > 0.1, `${good.level} ${good.clarity}`);
 });
