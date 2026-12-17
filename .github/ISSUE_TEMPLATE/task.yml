@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Title format: `WORD-TASK: short description`, for example `LINTING-TASK: Add linting and type checking`
+        Title format: `VERB-WORD-TASK: short description`, for example `ADD-LINTING-TASK: Add linting and type checking`
   - type: textarea
     id: goal
     attributes:

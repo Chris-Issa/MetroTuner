@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Title format: `WORD-BUG: short description`, for example `SENSITIVITY-BUG: Reduce tuner needle movement sensitivity`
+        Title format: `VERB-WORD-BUG: short description`, for example `REDUCE-SENSITIVITY-BUG: Reduce tuner needle movement sensitivity`
   - type: textarea
     id: what
     attributes:
