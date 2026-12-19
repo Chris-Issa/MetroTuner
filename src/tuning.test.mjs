@@ -29,18 +29,18 @@ test('pitchToNote: name, cents and target frequency', () => {
   assert.ok(pitchToNote(hzAt(60)).cents < 0, 'past +50 cents is the next note, and flat of it');
 });
 
-test('zones: green within 3 cents, yellow to 10, red beyond', () => {
+test('zones: green within 2 cents, orange to 10, red beyond', () => {
   assert.equal(zoneFor(0, null), 'green');
-  assert.equal(zoneFor(2.9, null), 'green');
-  assert.equal(zoneFor(-3, null), 'green');
-  assert.equal(zoneFor(3.1, null), 'yellow');
+  assert.equal(zoneFor(1.9, null), 'green');
+  assert.equal(zoneFor(-2, null), 'green');
+  assert.equal(zoneFor(2.1, null), 'yellow');
   assert.equal(zoneFor(-10, null), 'yellow');
   assert.equal(zoneFor(10.1, null), 'red');
   assert.equal(zoneFor(-40, null), 'red');
 });
 
-test('hysteresis: a note bouncing around 3 cents does not flash', () => {
-  const zones = run([2.9, 3.1, 2.9, 3.2, 3.4, 3.6, 3.1, 2.9, 2.6, 2.4, 2.9].map((c) => hzAt(c))).map((s) => s.status);
+test('hysteresis: a note bouncing around 2 cents does not flash', () => {
+  const zones = run([1.9, 2.1, 1.9, 2.2, 2.4, 2.6, 2.1, 1.9, 1.6, 1.4, 1.9].map((c) => hzAt(c))).map((s) => s.status);
   assert.deepEqual(zones, ['green', 'green', 'green', 'green', 'green', 'yellow', 'yellow', 'yellow', 'yellow', 'green', 'green']);
 });
 
@@ -94,16 +94,15 @@ test('an octave jump must hold for several readings before it is shown', () => {
   assert.equal(noise[3].midi, low[4].midi, 'a jump that does not hold never shows');
 });
 
-test('pluck: the first moments of a note stay gray, then the colour shows', () => {
-  const options = { ...DEFAULT_OPTIONS, smoothing: 1, medianWindow: 1, settleMs: 100 };
+test('pluck: the attack is skipped and not mixed into the reading', () => {
+  const options = { ...DEFAULT_OPTIONS, settleMs: 200 };
   let state = nextState(INITIAL_STATE, hzAt(30), 1000, options); // sharp attack
-  assert.equal(state.status, 'gray');
-  assert.equal(state.note, 'A');
-  assert.equal(state.direction, null);
-  state = nextState(state, hzAt(18), 1043, options);
-  assert.equal(state.status, 'gray');
-  state = nextState(state, hzAt(1), 1101, options); // settled and in tune
+  assert.deepEqual([state.status, state.note, state.cents, state.direction], ['gray', 'A', null, null]);
+  state = nextState(state, hzAt(18), 1150, options);
+  assert.equal(state.cents, null);
+  state = nextState(state, hzAt(1), 1201, options); // settled and in tune
   assert.equal(state.status, 'green');
+  assert.ok(Math.abs(state.cents - 1) < 1e-6, `attack was mixed in: ${state.cents}`);
 });
 
 test('a single stray reading does not move the needle', () => {

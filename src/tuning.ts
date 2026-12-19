@@ -19,7 +19,7 @@ export type TuningOptions = {
   medianWindow: number;
   /** Weight of the newest reading in the smoothed cents, 0 to 1 (1 = no smoothing). */
   smoothing: number;
-  /** After a note starts, the needle stays gray for this long (the pluck goes sharp first). */
+  /** Readings are ignored for this long after a note starts (a pluck goes sharp first). */
   settleMs: number;
   /** A jump of exactly one octave must hold for this many readings before it is shown. */
   octaveConfirm: number;
@@ -27,12 +27,12 @@ export type TuningOptions = {
 
 export const DEFAULT_OPTIONS: TuningOptions = {
   a4: REFERENCE_HZ,
-  tolerance: 3,
+  tolerance: 2,
   yellowLimit: 10,
   hysteresis: 0.5,
   medianWindow: 5,
   smoothing: 0.15,
-  settleMs: 100,
+  settleMs: 200,
   octaveConfirm: 3,
 };
 
@@ -103,15 +103,19 @@ export function nextState(previous: TunerState, hz: number | null, now: number, 
     if (count < o.octaveConfirm) return { ...previous, octaveCandidate: { midi: reading.midi, count } };
   }
 
-  const sameNote = previous.midi === reading.midi && previous.cents !== null;
+  const sameNote = previous.midi === reading.midi && previous.noteStartedAt !== null;
   // A new note starts from its own reading, so the old note's cents do not drag across.
+  const noteStartedAt = sameNote ? previous.noteStartedAt! : now;
+  const note = { note: reading.name, midi: reading.midi, targetHz: reading.targetHz, noteStartedAt, octaveCandidate: null };
+
+  // Skip the attack entirely: it moves neither the needle nor the trace, and is not smoothed in.
+  if (now - noteStartedAt < o.settleMs) return { ...note, status: 'gray', cents: null, recent: [], direction: null };
+
+  const before = sameNote ? previous.cents : null;
   const recent = [...(sameNote ? previous.recent : []), reading.cents].slice(-o.medianWindow);
   const median = [...recent].sort((a, b) => a - b)[Math.floor(recent.length / 2)];
-  const cents = sameNote ? previous.cents! + o.smoothing * (median - previous.cents!) : reading.cents;
-  const noteStartedAt = sameNote && previous.noteStartedAt !== null ? previous.noteStartedAt : now;
-  const base = { note: reading.name, midi: reading.midi, cents, targetHz: reading.targetHz, noteStartedAt, recent, octaveCandidate: null };
-
-  if (now - noteStartedAt < o.settleMs) return { ...base, status: 'gray', direction: null };
+  const cents = before === null ? reading.cents : before + o.smoothing * (median - before);
+  const base = { ...note, cents, recent };
 
   const zone = zoneFor(cents, previous.status === 'gray' ? null : previous.status, o);
   return { ...base, status: zone, direction: zone === 'green' ? null : cents < 0 ? 'flat' : 'sharp' };
