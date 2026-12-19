@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSharedValue } from 'react-native-reanimated';
 import { AudioManager, AudioRecorder } from 'react-native-audio-api';
-import { detectPitch } from './pitch.ts';
+import { analyze } from './pitch.ts';
 import { pushReading, type TracePoint } from './trace.ts';
-import { INITIAL_STATE, nextState, type TunerState } from './tuning.ts';
+import { DEFAULT_OPTIONS, INITIAL_STATE, nextState, type TunerState } from './tuning.ts';
 
 const SAMPLE_RATE = 48000;
 const WINDOW = 4096; // long enough to hear low strings
@@ -59,7 +59,8 @@ export function useTuner() {
 
           const now = Date.now();
           const state = last.current;
-          const tuner = nextState(state.tuner, detectPitch(samples, buffer.sampleRate), now);
+          const { hz, level } = analyze(samples, buffer.sampleRate);
+          const tuner = nextState(state.tuner, hz, now, DEFAULT_OPTIONS, level);
           const trace = pushReading(state.trace, { time: now, cents: tuner.note === null ? null : tuner.cents, status: tuner.status }, KEEP_MS);
           const pitch = tuner.midi !== null && tuner.cents !== null ? tuner.midi + tuner.cents / 100 : state.pitch;
           if (tuner.cents !== null) cents.set(tuner.cents);
