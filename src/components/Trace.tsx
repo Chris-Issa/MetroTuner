@@ -1,31 +1,42 @@
-import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
+import Svg, { Line, Path, Rect } from 'react-native-svg';
 import { STATUS_COLORS } from '../theme.ts';
-import { tracePaths, tracePoint, type TraceGeometry, type TracePoint } from '../trace.ts';
+import { centsToX, gridLines, traceSegments, type TraceGeometry, type TracePoint } from '../trace.ts';
 import { DEFAULT_OPTIONS } from '../tuning.ts';
 
 type Props = {
   history: TracePoint[];
-  width: number;
-  height: number;
-  maxPoints: number;
+  /** Time of the newest reading; it sets how far everything has scrolled. */
+  now: number;
+  geometry: TraceGeometry;
 };
 
-const MAX_CENTS = 50;
+const CENT_LINES = [-50, -40, -30, -20, -10, 10, 20, 30, 40, 50];
 
-export function Trace({ history, width, height, maxPoints }: Props) {
-  const geometry: TraceGeometry = { width, height, maxCents: MAX_CENTS, maxPoints };
-  const band = (DEFAULT_OPTIONS.tolerance / MAX_CENTS) * (width / 2);
-  const newest = history[history.length - 1];
-  const dot = newest && newest.cents !== null ? tracePoint(newest.cents, history.length - 1, history.length, geometry) : null;
+export function Trace({ history, now, geometry }: Props) {
+  const { width, height } = geometry;
+  const tolerance = DEFAULT_OPTIONS.tolerance;
+  const middle = width / 2;
 
   return (
     <Svg width={width} height={height}>
-      <Rect x={width / 2 - band} y={0} width={band * 2} height={height} fill={STATUS_COLORS.green} fillOpacity={0.15} />
-      <Line x1={width / 2} y1={0} x2={width / 2} y2={height} stroke="#999" strokeWidth={1} strokeDasharray="4 4" />
-      {tracePaths(history, geometry).map((d, i) => (
-        <Path key={i} d={d} stroke="#444" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <Rect
+        x={centsToX(-tolerance, geometry)}
+        y={0}
+        width={centsToX(tolerance, geometry) - centsToX(-tolerance, geometry)}
+        height={height}
+        fill={STATUS_COLORS.green}
+        fillOpacity={0.15}
+      />
+      {CENT_LINES.map((cents) => (
+        <Line key={cents} x1={centsToX(cents, geometry)} y1={0} x2={centsToX(cents, geometry)} y2={height} stroke="#ececef" />
       ))}
-      {dot && newest && <Circle cx={dot.x} cy={dot.y} r={5} fill={STATUS_COLORS[newest.status]} />}
+      {gridLines(now, geometry).map((y, i) => (
+        <Line key={i} x1={0} y1={y} x2={width} y2={y} stroke="#d4d4d8" />
+      ))}
+      <Line x1={middle} y1={0} x2={middle} y2={height} stroke="#a1a1aa" />
+      {traceSegments(history, now, geometry).map((segment, i) => (
+        <Path key={i} d={segment.d} stroke={STATUS_COLORS[segment.status]} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      ))}
     </Svg>
   );
 }

@@ -10,18 +10,25 @@ const WINDOW = 4096; // long enough to hear low strings
 const CHUNK = WINDOW / 2;
 /** The screen is redrawn at most this often. The audio arrives about 23 times a second. */
 const RENDER_INTERVAL_MS = 1000 / 30;
-/** About six seconds of readings. */
-export const TRACE_POINTS = 140;
+/** Readings are kept this long; more than the trace can show. */
+const KEEP_MS = 30000;
 
-type View = { tuner: TunerState; trace: TracePoint[] };
+type View = {
+  tuner: TunerState;
+  trace: TracePoint[];
+  /** Time of the newest reading. */
+  now: number;
+  /** MIDI note number with a fraction of the last note heard (69 = A4). */
+  pitch: number;
+};
 
 /** Reads the microphone and turns it into the state the tuner screen shows. */
 export function useTuner() {
-  const [view, setView] = useState<View>({ tuner: INITIAL_STATE, trace: [] });
+  const [view, setView] = useState<View>({ tuner: INITIAL_STATE, trace: [], now: 0, pitch: 69 });
   const [message, setMessage] = useState('Starting…');
   // The needle reads this directly, so it moves without re-rendering the screen.
   const cents = useSharedValue(0);
-  const last = useRef({ tuner: INITIAL_STATE, trace: [] as TracePoint[], renderedAt: 0 });
+  const last = useRef({ tuner: INITIAL_STATE, trace: [] as TracePoint[], pitch: 69, renderedAt: 0 });
 
   useEffect(() => {
     let cancelled = false;
@@ -53,12 +60,13 @@ export function useTuner() {
           const now = Date.now();
           const state = last.current;
           const tuner = nextState(state.tuner, detectPitch(samples, buffer.sampleRate), now);
-          const trace = pushReading(state.trace, { cents: tuner.note === null ? null : tuner.cents, status: tuner.status }, TRACE_POINTS);
+          const trace = pushReading(state.trace, { time: now, cents: tuner.note === null ? null : tuner.cents, status: tuner.status }, KEEP_MS);
+          const pitch = tuner.midi !== null && tuner.cents !== null ? tuner.midi + tuner.cents / 100 : state.pitch;
           if (tuner.cents !== null) cents.set(tuner.cents);
 
           const render = now - state.renderedAt >= RENDER_INTERVAL_MS;
-          last.current = { tuner, trace, renderedAt: render ? now : state.renderedAt };
-          if (render) setView({ tuner, trace });
+          last.current = { tuner, trace, pitch, renderedAt: render ? now : state.renderedAt };
+          if (render) setView({ tuner, trace, now, pitch });
         },
       );
       if (ready.status === 'error') throw new Error(ready.message);

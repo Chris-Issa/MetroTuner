@@ -1,48 +1,62 @@
 import type { Status } from './tuning.ts';
 
-// The trace: a short history of how far off the note was, drawn like a heart monitor.
-// The newest reading is at the top and older ones scroll down. Left is flat, right is sharp.
+// The trace under the marker: how far off the note was over time. The newest reading is at the
+// top and everything scrolls down at a fixed speed. Left is flat, right is sharp.
 
-export type TracePoint = { cents: number | null; status: Status };
+export type TracePoint = { time: number; cents: number | null; status: Status };
 
 export type TraceGeometry = {
   width: number;
   height: number;
-  /** The cents at the left and right edge. */
+  /** The cents at the left and right end of the scale. */
   maxCents: number;
-  /** How many readings fit from top to bottom. */
-  maxPoints: number;
+  /** Room left and right of the scale, so the marker fits at the ends. */
+  inset: number;
+  pixelsPerSecond: number;
 };
 
-/** Adds a reading and drops the oldest ones, without changing the list it was given. */
-export function pushReading(history: TracePoint[], point: TracePoint, maxPoints: number): TracePoint[] {
-  const next = [...history, point];
-  return next.length > maxPoints ? next.slice(next.length - maxPoints) : next;
-}
+export type TraceSegment = { status: Status; d: string };
 
-/** Where a reading is drawn. `index` is its place in the history, 0 being the oldest. */
-export function tracePoint(cents: number, index: number, length: number, g: TraceGeometry) {
+export function centsToX(cents: number, g: TraceGeometry): number {
+  'worklet'; // also used by the marker's animation, on the UI thread
   const clamped = Math.max(-g.maxCents, Math.min(g.maxCents, cents));
-  return {
-    x: g.width / 2 + (clamped / g.maxCents) * (g.width / 2),
-    y: (length - 1 - index) * (g.height / (g.maxPoints - 1)),
-  };
+  return g.width / 2 + (clamped / g.maxCents) * (g.width / 2 - g.inset);
 }
 
-/** SVG path strings, one for each stretch of readings without a gap (a reading with no note is a gap). */
-export function tracePaths(history: TracePoint[], g: TraceGeometry): string[] {
-  const paths: string[] = [];
-  let run: string[] = [];
-  const close = () => {
-    if (run.length === 1) run.push(run[0].replace('M', 'L')); // a single reading is drawn as a dot
-    if (run.length > 0) paths.push(run.join(' '));
-    run = [];
-  };
-  history.forEach((point, index) => {
-    if (point.cents === null) return close();
-    const { x, y } = tracePoint(point.cents, index, history.length, g);
-    run.push(`${run.length === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`);
-  });
-  close();
-  return paths;
+/** Adds a reading and drops those older than `keepMs`, without changing the list it was given. */
+export function pushReading(history: TracePoint[], point: TracePoint, keepMs: number): TracePoint[] {
+  return [...history.filter((p) => point.time - p.time <= keepMs), point];
+}
+
+/**
+ * The line, cut into pieces of one colour each. A reading with no note leaves a gap.
+ * A change of colour starts a new piece at the previous point, so the line stays joined.
+ */
+export function traceSegments(history: TracePoint[], now: number, g: TraceGeometry): TraceSegment[] {
+  const segments: TraceSegment[] = [];
+  let current: TraceSegment | null = null;
+  let previous: string | null = null;
+  for (const point of history) {
+    if (point.cents === null) {
+      current = null;
+      previous = null;
+      continue;
+    }
+    const xy = `${centsToX(point.cents, g).toFixed(1)} ${(((now - point.time) / 1000) * g.pixelsPerSecond).toFixed(1)}`;
+    if (current === null || current.status !== point.status) {
+      current = { status: point.status, d: previous === null ? `M ${xy} L ${xy}` : `M ${previous} L ${xy}` };
+      segments.push(current);
+    } else {
+      current.d += ` L ${xy}`;
+    }
+    previous = xy;
+  }
+  return segments;
+}
+
+/** Heights of the horizontal grid lines, one for each second, moving down with the trace. */
+export function gridLines(now: number, g: TraceGeometry): number[] {
+  const lines: number[] = [];
+  for (let y = ((now % 1000) / 1000) * g.pixelsPerSecond; y <= g.height; y += g.pixelsPerSecond) lines.push(y);
+  return lines;
 }
