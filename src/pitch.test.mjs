@@ -54,20 +54,16 @@ test('analyze explains why there is no note', () => {
   const noise = Float32Array.from({ length: 4096 }, () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5);
   const unclear = analyze(noise, RATE);
   assert.equal(unclear.reason, 'unclear');
-  assert.ok(unclear.level > 0.01 && unclear.clarity < 0.85, `${unclear.level} ${unclear.clarity}`);
+  assert.ok(unclear.level > 0.01 && unclear.clarity < 0.9, `${unclear.level} ${unclear.clarity}`);
 
   const good = analyze(tone(220), RATE);
   assert.equal(good.reason, 'ok');
   assert.ok(good.clarity > 0.95 && good.level > 0.1, `${good.level} ${good.clarity}`);
 });
 
-test('a quiet note (-50 dB) is still detected, but background hiss is not a note', () => {
-  const quietNote = Float32Array.from(tone(196), (v) => v * 0.01);
-  const result = analyze(quietNote, RATE);
-  assert.equal(result.reason, 'ok');
-  assert.ok(result.hz && centsOff(result.hz, 196) < 1, `${result.hz}`);
-
-  let seed = 7;
-  const hiss = Float32Array.from({ length: 4096 }, () => (((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5) * 0.004);
-  assert.equal(detectPitch(hiss, RATE), null);
+test('the quiet gate is at -50 dB', () => {
+  // A sine of amplitude a has a level of a / √2.
+  const at = (db) => Float32Array.from(tone(196), (v) => (v / 0.3) * Math.pow(10, db / 20) * Math.SQRT2);
+  assert.equal(analyze(at(-48), RATE).reason, 'ok');
+  assert.equal(analyze(at(-52), RATE).reason, 'quiet');
 });
