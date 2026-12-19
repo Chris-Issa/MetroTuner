@@ -3,10 +3,10 @@
 const MIN_HZ = 50;
 const MAX_HZ = 1500;
 /** How clearly periodic a sound must be to count as a note (YIN threshold = 1 - clarity). */
-export const MIN_CLARITY = 0.9;
+export const MIN_CLARITY = 0.85;
 const THRESHOLD = 1 - MIN_CLARITY;
-// -50 dB: anything quieter is not listened to.
-const SILENCE_RMS = Math.pow(10, -50 / 20);
+// -60 dB. A phone microphone hears a fading note well below -40 dB; noise is rejected by the clarity check, not by this gate.
+const SILENCE_RMS = 0.001;
 /** The frequency of A4 that the notes are measured against. */
 export const REFERENCE_HZ = 440;
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];

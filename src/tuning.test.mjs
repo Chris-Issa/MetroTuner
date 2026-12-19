@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { DEFAULT_OPTIONS, INITIAL_STATE, nextState, pitchToNote, zoneFor } from './tuning.ts';
 
 const hzAt = (cents, base = 440) => base * Math.pow(2, cents / 1200);
-const NO_SMOOTHING = { ...DEFAULT_OPTIONS, smoothing: 1, medianWindow: 1, noteConfirm: 1 };
+const NO_SMOOTHING = { ...DEFAULT_OPTIONS, smoothing: 1, medianWindow: 1, settleMs: 0 };
 const run = (readings, options = NO_SMOOTHING, start = INITIAL_STATE, t0 = 0) => {
   let state = start;
   let now = t0;
@@ -66,43 +66,54 @@ test('quiet or unsure goes gray with no note and no direction', () => {
 });
 
 test('smoothing restarts when the nearest note changes', () => {
-  const e = run(Array(20).fill(hzAt(-8, 82.41)), DEFAULT_OPTIONS);
-  const a = run(Array(3).fill(hzAt(2, 110)), DEFAULT_OPTIONS, e[19], 2000);
-  assert.equal(a[2].note, 'A');
-  assert.ok(Math.abs(a[2].cents - 2) < 1e-6, `mixed with E: ${a[2].cents}`);
+  const smoothed = { ...DEFAULT_OPTIONS, settleMs: 0 };
+  const e = run(Array(20).fill(hzAt(-8, 82.41)), smoothed);
+  assert.equal(e[19].note, 'E');
+  const a = nextState(e[19], hzAt(2, 110), 2000, smoothed);
+  assert.equal(a.note, 'A');
+  assert.ok(Math.abs(a.cents - 2) < 1e-6, `first A reading is mixed with E: ${a.cents}`);
+  const steady = run(Array(30).fill(hzAt(-8)), smoothed);
+  assert.ok(Math.abs(steady[29].cents + 8) < 0.01, 'smoothing converges to the real value');
 });
 
-test('the first reading of a note shows at once', () => {
-  const [first] = run([hzAt(4)], DEFAULT_OPTIONS);
-  assert.equal(first.note, 'A');
-  assert.equal(first.status, 'yellow');
+test('smoothing damps a wobbling reading', () => {
+  const wobble = Array.from({ length: 20 }, (_, i) => hzAt(i % 2 ? -4 : 4));
+  const raw = run(wobble, NO_SMOOTHING).map((s) => Math.abs(s.cents));
+  const smooth = run(wobble, { ...DEFAULT_OPTIONS, settleMs: 0 }).map((s) => Math.abs(s.cents));
+  assert.ok(Math.max(...smooth.slice(10)) < Math.max(...raw) / 2);
 });
 
-test('a sharp attack is gone after a few readings', () => {
-  const states = run([30, 18, 1, 1, 1].map((c) => hzAt(c)), DEFAULT_OPTIONS);
-  assert.ok(Math.abs(states[4].cents - 1) < 1e-6, `${states[4].cents}`);
+test('an octave jump must hold for several readings before it is shown', () => {
+  const low = run(Array(5).fill(110), { ...NO_SMOOTHING, octaveConfirm: 3 });
+  const after = run([220, 220], { ...NO_SMOOTHING, octaveConfirm: 3 }, low[4], 500);
+  assert.equal(after[0].midi, low[4].midi, 'first octave reading is held back');
+  assert.equal(after[1].midi, low[4].midi, 'second is too');
+  const third = nextState(after[1], 220, 700, { ...NO_SMOOTHING, octaveConfirm: 3 });
+  assert.equal(third.midi, low[4].midi + 12, 'third accepts the new octave');
+  const noise = run([220, 110, 220, 110], { ...NO_SMOOTHING, octaveConfirm: 3 }, low[4], 500);
+  assert.equal(noise[3].midi, low[4].midi, 'a jump that does not hold never shows');
 });
 
-test('stray readings do not move the needle: a few cents off, another note, or an octave up', () => {
-  const steady = run(Array(10).fill(hzAt(0)), DEFAULT_OPTIONS);
-  for (const stray of [hzAt(35), hzAt(0, 523.25), hzAt(0, 880)]) {
-    const after = run([stray, stray, hzAt(0)], DEFAULT_OPTIONS, steady[9], 500);
-    assert.ok(after.every((s) => s.note === 'A' && Math.abs(s.cents) < 0.01 && s.status === 'green'));
-  }
+test('pluck: the attack is skipped and not mixed into the reading', () => {
+  const options = { ...DEFAULT_OPTIONS, settleMs: 200 };
+  let state = nextState(INITIAL_STATE, hzAt(30), 1000, options); // sharp attack
+  assert.deepEqual([state.status, state.note, state.cents, state.direction], ['gray', 'A', null, null]);
+  state = nextState(state, hzAt(18), 1150, options);
+  assert.equal(state.cents, null);
+  state = nextState(state, hzAt(1), 1201, options); // settled and in tune
+  assert.equal(state.status, 'green');
+  assert.ok(Math.abs(state.cents - 1) < 1e-6, `attack was mixed in: ${state.cents}`);
 });
 
-test('after a short gap the same note carries on smoothly', () => {
-  const steady = run(Array(10).fill(hzAt(0)), DEFAULT_OPTIONS);
-  const [gap, back] = run([null, hzAt(30)], DEFAULT_OPTIONS, steady[9], 500);
-  assert.deepEqual([gap.status, gap.note, gap.cents], ['gray', null, null]);
-  assert.ok(Math.abs(back.cents) < 0.01, `${back.cents}`);
-  const later = nextState(gap, hzAt(30), 5000);
-  assert.ok(Math.abs(later.cents - 30) < 1e-6, 'after a long gap it starts fresh');
+test('a single stray reading does not move the needle', () => {
+  const states = run([0, 0, 0, 0, 0, 35, 0, 0].map((c) => hzAt(c)), { ...DEFAULT_OPTIONS, settleMs: 0 });
+  assert.ok(states.every((s) => Math.abs(s.cents) < 0.01 && s.status === 'green'));
 });
 
-test('a jittery note stays steady, and a real change still arrives', () => {
-  const jitter = run([0, 6, -5, 4, -6, 5, -4, 6, -5, 3, -6, 5, -4, 6, -3].map((c) => hzAt(c)), DEFAULT_OPTIONS);
-  assert.ok(jitter.slice(7).every((s) => Math.abs(s.cents) < 3), `${jitter.map((s) => s.cents.toFixed(1))}`);
-  const turned = run(Array(35).fill(hzAt(20)), DEFAULT_OPTIONS, jitter[14], 1000);
-  assert.ok(Math.abs(turned[34].cents - 20) < 1.5, `${turned[34].cents}`);
+test('a jittery note stays steady, and a real change still arrives within a second', () => {
+  const options = { ...DEFAULT_OPTIONS, settleMs: 0 };
+  const jitter = run([0, 6, -5, 4, -6, 5, -4, 6, -5, 3, -6, 5, -4, 6, -3].map((c) => hzAt(c)), options);
+  assert.ok(jitter.slice(5).every((s) => Math.abs(s.cents) < 3), `${jitter.map((s) => s.cents.toFixed(1))}`);
+  const turned = run(Array(23).fill(hzAt(20)), options, jitter[14], 1000);
+  assert.ok(Math.abs(turned[22].cents - 20) < 1.5, `${turned[22].cents}`);
 });

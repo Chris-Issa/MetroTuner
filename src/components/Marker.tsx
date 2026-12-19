@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useDerivedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useDerivedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { centsToX, type TraceGeometry } from '../trace.ts';
 import type { Direction } from '../tuning.ts';
 
@@ -24,10 +24,8 @@ type Props = {
 /** The circle with a point that draws the trace. */
 export function Marker({ cents, value, color, direction, geometry }: Props) {
   const active = value !== null;
-  // With no note it fades where it is, so a short gap does not make it jump.
-  const x = useDerivedValue(() =>
-    withTiming(centsToX(cents.get(), geometry) - WIDTH / 2, { duration: 150, easing: Easing.linear }),
-  );
+  // With no note it goes back to the middle and fades.
+  const x = useDerivedValue(() => withTiming(centsToX(active ? cents.get() : 0, geometry) - WIDTH / 2, { duration: 90 }));
   const style = useAnimatedStyle(() => ({
     transform: [{ translateX: x.get() }],
     opacity: withTiming(active ? 1 : 0.35, { duration: 200 }),
