@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { DEFAULT_OPTIONS, INITIAL_STATE, nextState, pitchToNote, zoneFor } from './tuning.ts';
 
 const hzAt = (cents, base = 440) => base * Math.pow(2, cents / 1200);
-const NO_SMOOTHING = { ...DEFAULT_OPTIONS, smoothing: 1, settleMs: 0 };
+const NO_SMOOTHING = { ...DEFAULT_OPTIONS, smoothing: 1, medianWindow: 1, settleMs: 0 };
 const run = (readings, options = NO_SMOOTHING, start = INITIAL_STATE, t0 = 0) => {
   let state = start;
   let now = t0;
@@ -77,10 +77,10 @@ test('smoothing restarts when the nearest note changes', () => {
 });
 
 test('smoothing damps a wobbling reading', () => {
-  const wobble = [4, -4, 4, -4, 4, -4, 4, -4, 4, -4].map((c) => hzAt(c));
+  const wobble = Array.from({ length: 20 }, (_, i) => hzAt(i % 2 ? -4 : 4));
   const raw = run(wobble, NO_SMOOTHING).map((s) => Math.abs(s.cents));
   const smooth = run(wobble, { ...DEFAULT_OPTIONS, settleMs: 0 }).map((s) => Math.abs(s.cents));
-  assert.ok(Math.max(...smooth.slice(4)) < Math.max(...raw) / 2);
+  assert.ok(Math.max(...smooth.slice(10)) < Math.max(...raw) / 2);
 });
 
 test('an octave jump must hold for several readings before it is shown', () => {
@@ -95,7 +95,7 @@ test('an octave jump must hold for several readings before it is shown', () => {
 });
 
 test('pluck: the first moments of a note stay gray, then the colour shows', () => {
-  const options = { ...DEFAULT_OPTIONS, smoothing: 1, settleMs: 100 };
+  const options = { ...DEFAULT_OPTIONS, smoothing: 1, medianWindow: 1, settleMs: 100 };
   let state = nextState(INITIAL_STATE, hzAt(30), 1000, options); // sharp attack
   assert.equal(state.status, 'gray');
   assert.equal(state.note, 'A');
@@ -104,4 +104,17 @@ test('pluck: the first moments of a note stay gray, then the colour shows', () =
   assert.equal(state.status, 'gray');
   state = nextState(state, hzAt(1), 1101, options); // settled and in tune
   assert.equal(state.status, 'green');
+});
+
+test('a single stray reading does not move the needle', () => {
+  const states = run([0, 0, 0, 0, 0, 35, 0, 0].map((c) => hzAt(c)), { ...DEFAULT_OPTIONS, settleMs: 0 });
+  assert.ok(states.every((s) => Math.abs(s.cents) < 0.01 && s.status === 'green'));
+});
+
+test('a jittery note stays steady, and a real change still arrives within a second', () => {
+  const options = { ...DEFAULT_OPTIONS, settleMs: 0 };
+  const jitter = run([0, 6, -5, 4, -6, 5, -4, 6, -5, 3, -6, 5, -4, 6, -3].map((c) => hzAt(c)), options);
+  assert.ok(jitter.slice(5).every((s) => Math.abs(s.cents) < 3), `${jitter.map((s) => s.cents.toFixed(1))}`);
+  const turned = run(Array(23).fill(hzAt(20)), options, jitter[14], 1000);
+  assert.ok(Math.abs(turned[22].cents - 20) < 1.5, `${turned[22].cents}`);
 });

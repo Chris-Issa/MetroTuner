@@ -15,6 +15,8 @@ export type TuningOptions = {
   yellowLimit: number;
   /** A colour only changes once the note is this far past a limit, so it does not flash. */
   hysteresis: number;
+  /** The middle value of this many readings is used, so a single stray reading changes nothing. */
+  medianWindow: number;
   /** Weight of the newest reading in the smoothed cents, 0 to 1 (1 = no smoothing). */
   smoothing: number;
   /** After a note starts, the needle stays gray for this long (the pluck goes sharp first). */
@@ -28,7 +30,8 @@ export const DEFAULT_OPTIONS: TuningOptions = {
   tolerance: 3,
   yellowLimit: 10,
   hysteresis: 0.5,
-  smoothing: 0.35,
+  medianWindow: 5,
+  smoothing: 0.15,
   settleMs: 100,
   octaveConfirm: 3,
 };
@@ -60,6 +63,8 @@ export type TunerState = {
   /** Which way to tune; only set in the yellow and red states. */
   direction: Direction | null;
   noteStartedAt: number | null;
+  /** The last raw cents of the current note, for the median. */
+  recent: number[];
   octaveCandidate: { midi: number; count: number } | null;
 };
 
@@ -71,6 +76,7 @@ export const INITIAL_STATE: TunerState = {
   targetHz: null,
   direction: null,
   noteStartedAt: null,
+  recent: [],
   octaveCandidate: null,
 };
 
@@ -99,9 +105,11 @@ export function nextState(previous: TunerState, hz: number | null, now: number, 
 
   const sameNote = previous.midi === reading.midi && previous.cents !== null;
   // A new note starts from its own reading, so the old note's cents do not drag across.
-  const cents = sameNote ? previous.cents! + o.smoothing * (reading.cents - previous.cents!) : reading.cents;
+  const recent = [...(sameNote ? previous.recent : []), reading.cents].slice(-o.medianWindow);
+  const median = [...recent].sort((a, b) => a - b)[Math.floor(recent.length / 2)];
+  const cents = sameNote ? previous.cents! + o.smoothing * (median - previous.cents!) : reading.cents;
   const noteStartedAt = sameNote && previous.noteStartedAt !== null ? previous.noteStartedAt : now;
-  const base = { note: reading.name, midi: reading.midi, cents, targetHz: reading.targetHz, noteStartedAt, octaveCandidate: null };
+  const base = { note: reading.name, midi: reading.midi, cents, targetHz: reading.targetHz, noteStartedAt, recent, octaveCandidate: null };
 
   if (now - noteStartedAt < o.settleMs) return { ...base, status: 'gray', direction: null };
 
