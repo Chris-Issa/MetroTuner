@@ -11,18 +11,18 @@ export type TuningOptions = {
   a4: number;
   /** Within this many cents the note is in tune (green). */
   tolerance: number;
-  /** Up to this many cents off is yellow; beyond it is red. */
+  /** Up to this many cents off is yellow (drawn orange); beyond it is red. */
   yellowLimit: number;
   /** A colour only changes once the note is this far past a limit, so it does not flash. */
   hysteresis: number;
-  /** The middle value of this many readings is used, so a single stray reading changes nothing. */
+  /** The middle value of this many readings is used, so stray readings change nothing. */
   medianWindow: number;
-  /** Weight of the newest reading in the smoothed cents, 0 to 1 (1 = no smoothing). */
+  /** Weight of the newest value in the smoothed cents, 0 to 1 (1 = no smoothing). */
   smoothing: number;
-  /** Readings are ignored for this long after a note starts (a pluck goes sharp first). */
-  settleMs: number;
-  /** A jump of exactly one octave must hold for this many readings before it is shown. */
-  octaveConfirm: number;
+  /** A different note must be heard this many times in a row before it replaces the current one. */
+  noteConfirm: number;
+  /** If the same note is back within this time after a gap, the smoothing carries on. */
+  resumeMs: number;
 };
 
 export const DEFAULT_OPTIONS: TuningOptions = {
@@ -30,10 +30,10 @@ export const DEFAULT_OPTIONS: TuningOptions = {
   tolerance: 2,
   yellowLimit: 10,
   hysteresis: 0.5,
-  medianWindow: 5,
-  smoothing: 0.15,
-  settleMs: 200,
-  octaveConfirm: 3,
+  medianWindow: 7,
+  smoothing: 0.1,
+  noteConfirm: 3,
+  resumeMs: 500,
 };
 
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -52,9 +52,11 @@ export function pitchToNote(hz: number, a4 = REFERENCE_HZ): NoteReading {
   };
 }
 
+type Memory = { midi: number; cents: number; recent: number[]; lostAt: number };
+
 export type TunerState = {
   status: Status;
-  /** Name of the note, or null when nothing is heard. Shown in gray while the note settles. */
+  /** Name of the note, or null when nothing is heard. */
   note: string | null;
   midi: number | null;
   /** Smoothed cents off the note, or null when nothing is heard. */
@@ -62,10 +64,12 @@ export type TunerState = {
   targetHz: number | null;
   /** Which way to tune; only set in the yellow and red states. */
   direction: Direction | null;
-  noteStartedAt: number | null;
   /** The last raw cents of the current note, for the median. */
   recent: number[];
-  octaveCandidate: { midi: number; count: number } | null;
+  /** Another note that was heard but has not held long enough yet. */
+  candidate: { midi: number; count: number } | null;
+  /** The note from before a gap. It is not shown, only used if the same note returns. */
+  memory: Memory | null;
 };
 
 export const INITIAL_STATE: TunerState = {
@@ -75,9 +79,9 @@ export const INITIAL_STATE: TunerState = {
   cents: null,
   targetHz: null,
   direction: null,
-  noteStartedAt: null,
   recent: [],
-  octaveCandidate: null,
+  candidate: null,
+  memory: null,
 };
 
 /** The colour for a number of cents, given the previous colour (see `hysteresis`). */
@@ -93,30 +97,39 @@ export function zoneFor(cents: number, previous: Zone | null, o: TuningOptions =
 
 /** One step: the previous state, a new reading (null = quiet or not sure) and the time in ms. */
 export function nextState(previous: TunerState, hz: number | null, now: number, o: TuningOptions = DEFAULT_OPTIONS): TunerState {
-  if (hz === null) return INITIAL_STATE;
-
-  const reading = pitchToNote(hz, o.a4);
-
-  // A decaying low string can suddenly sound an octave up (its second harmonic). Wait for it to hold.
-  if (previous.midi !== null && Math.abs(reading.midi - previous.midi) === 12) {
-    const count = previous.octaveCandidate?.midi === reading.midi ? previous.octaveCandidate.count + 1 : 1;
-    if (count < o.octaveConfirm) return { ...previous, octaveCandidate: { midi: reading.midi, count } };
+  if (hz === null) {
+    const memory =
+      previous.midi !== null ? { midi: previous.midi, cents: previous.cents!, recent: previous.recent, lostAt: now } : previous.memory;
+    return { ...INITIAL_STATE, memory };
   }
 
-  const sameNote = previous.midi === reading.midi && previous.noteStartedAt !== null;
-  // A new note starts from its own reading, so the old note's cents do not drag across.
-  const noteStartedAt = sameNote ? previous.noteStartedAt! : now;
-  const note = { note: reading.name, midi: reading.midi, targetHz: reading.targetHz, noteStartedAt, octaveCandidate: null };
+  const reading = pitchToNote(hz, o.a4);
+  const recentMemory = previous.memory && now - previous.memory.lostAt <= o.resumeMs ? previous.memory : null;
+  const from = previous.midi !== null ? { midi: previous.midi, cents: previous.cents!, recent: previous.recent } : recentMemory;
 
-  // Skip the attack entirely: it moves neither the needle nor the trace, and is not smoothed in.
-  if (now - noteStartedAt < o.settleMs) return { ...note, status: 'gray', cents: null, recent: [], direction: null };
+  // A stray reading of another note (a pluck, a harmonic an octave up) is ignored.
+  if (from && from.midi !== reading.midi) {
+    const count = previous.candidate?.midi === reading.midi ? previous.candidate.count + 1 : 1;
+    if (count < o.noteConfirm) return { ...previous, candidate: { midi: reading.midi, count } };
+  }
 
-  const before = sameNote ? previous.cents : null;
-  const recent = [...(sameNote ? previous.recent : []), reading.cents].slice(-o.medianWindow);
+  const before = from && from.midi === reading.midi ? from : null;
+  const recent = [...(before ? before.recent : []), reading.cents].slice(-o.medianWindow);
   const median = [...recent].sort((a, b) => a - b)[Math.floor(recent.length / 2)];
-  const cents = before === null ? reading.cents : before + o.smoothing * (median - before);
-  const base = { ...note, cents, recent };
+  // Until there are enough readings the median alone is used, so a sharp first reading is soon gone.
+  const settled = before !== null && before.recent.length >= o.medianWindow;
+  const cents = settled ? before.cents + o.smoothing * (median - before.cents) : median;
 
   const zone = zoneFor(cents, previous.status === 'gray' ? null : previous.status, o);
-  return { ...base, status: zone, direction: zone === 'green' ? null : cents < 0 ? 'flat' : 'sharp' };
+  return {
+    status: zone,
+    note: reading.name,
+    midi: reading.midi,
+    cents,
+    targetHz: reading.targetHz,
+    direction: zone === 'green' ? null : cents < 0 ? 'flat' : 'sharp',
+    recent,
+    candidate: null,
+    memory: null,
+  };
 }

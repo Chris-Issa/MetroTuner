@@ -33,7 +33,6 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <Text style={[styles.note, { color }]}>{tuner.note ?? '–'}</Text>
       <NoteStrip pitch={pitch} color={color} width={width} />
 
       <View style={[styles.scroll, { width }]}>
@@ -54,7 +53,6 @@ export default function App() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#fff', alignItems: 'center', gap: 8, paddingVertical: 8 },
-  note: { fontSize: 56, fontWeight: '700' },
   scroll: { flex: 1 },
   trace: { flex: 1, overflow: 'hidden' },
   hz: { fontSize: 28, color: '#333', fontVariant: ['tabular-nums'] },
