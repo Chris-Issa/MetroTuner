@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "MusicBox",
-    "slug": "MusicBox",
+    "name": "MetroTuner",
+    "slug": "MetroTuner",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "icon": "./MusicBox.icon",
+      "icon": "./MetroTuner.icon",
       "bundleIdentifier": "com.pierredzacy.MusicBox",
       "appleTeamId": "HJ9G79PUMC"
     },
@@ -31,7 +31,7 @@
       [
         "react-native-audio-api",
         {
-          "iosMicrophonePermission": "MusicBox uses the microphone to detect the note you play.",
+          "iosMicrophonePermission": "MetroTuner uses the microphone to detect the note you play.",
           "iosBackgroundMode": false,
           "androidPermissions": [
             "android.permission.RECORD_AUDIO"
